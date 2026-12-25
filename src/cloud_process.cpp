@@ -510,35 +510,53 @@ void GroundSegmentation::cloudCallback(const sensor_msgs::PointCloud2ConstPtr &c
         pt.x = slice.x_center; // 挡墙 X 位置固定
         pt.y = slice.y_center; // Y 中心
         pt.z = slice.height(); // Z 为高度
-        info.wall_points.push_back(pt);
-        visualization_msgs::Marker text;
-        text.header.frame_id = "perception";
-        text.header.stamp = ros::Time::now();
-        text.ns = "wall_heights";
-        text.id = id++;
-        text.type = visualization_msgs::Marker::TEXT_VIEW_FACING;
-        text.action = visualization_msgs::Marker::ADD;
+        if(pt.x <= 1.5 && pt.x >= 1.5 && pt.z < 10.0 && pt.z > 0.0)
+        {
+            info.wall_points.push_back(pt);
+            visualization_msgs::Marker text;
+            text.header.frame_id = "perception";
+            text.header.stamp = ros::Time::now();
+            text.ns = "wall_heights";
+            text.id = id++;
+            text.type = visualization_msgs::Marker::TEXT_VIEW_FACING;
+            text.action = visualization_msgs::Marker::ADD;
 
-        text.pose.position.x = slice.x_center; // 固定在墙体 x 附近
-        text.pose.position.y = slice.y_center;
-        text.pose.position.z = slice.z_max + 0.3; // 提高显示位置
-        text.pose.orientation.w = 1.0;
+            text.pose.position.x = slice.x_center; // 固定在墙体 x 附近
+            text.pose.position.y = slice.y_center;
+            text.pose.position.z = slice.z_max + 0.3; // 提高显示位置
+            text.pose.orientation.w = 1.0;
 
-        text.scale.z = 0.4; // 字体高度
-        text.color.r = 1.0;
-        text.color.g = 0.0;
-        text.color.b = 0.0;
-        text.color.a = 1.0;
+            text.scale.z = 0.4; // 字体高度
+            text.color.r = 1.0;
+            text.color.g = 0.0;
+            text.color.b = 0.0;
+            text.color.a = 1.0;
 
-        std::ostringstream oss;
-        oss << "H:" << std::fixed << std::setprecision(2) << slice.height() << "m";
-        text.text = oss.str();
+            std::ostringstream oss;
+            oss << "H:" << std::fixed << std::setprecision(2) << slice.height() << "m";
+            text.text = oss.str();
 
-        marker_array.markers.push_back(text);
+            marker_array.markers.push_back(text);
+        }
+        
     }
 
     height_marker_pub.publish(marker_array);
+    if (!info.wall_points.empty())
+    {
+        auto it = std::min_element(
+            info.wall_points.begin(),
+            info.wall_points.end(),
+            [](const auto& a, const auto& b)
+            {
+                return std::abs(a.x) < std::abs(b.x);
+            });
 
+        auto nearest_point = *it;
+
+        info.wall_points.clear();
+        info.wall_points.push_back(nearest_point);
+    }
     info.back_slope_angle = slope_angle; // 这里只是示例，实际需要计算
     info.latitude = current_lat;
     info.longitude = current_lon;
@@ -876,7 +894,7 @@ void GroundSegmentation::ground_sgementation(const sensor_msgs::PointCloud2Const
     for (auto cluster : wall_clusters)
     {
         *cloud_non_ground += *cluster;
-        auto slices = sliceWallByY(cluster, 3.0f); // 每 1 米切片
+        auto slices = sliceWallByY(cluster, 1.0f); // 每 1 米切片
         // 收集 slices
         height_slice.insert(height_slice.end(), slices.begin(), slices.end());
     }
